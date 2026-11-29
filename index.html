@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube 风格 · 跨设备同步</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: Roboto, Arial, sans-serif; background: #f9f9f9; color: #0f0f0f; }
+
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 16px; height: 56px; background: #fff;
+  border-bottom: 1px solid #e5e5e5; position: sticky; top: 0; z-index: 100;
+  flex-wrap: wrap; gap: 8px;
+}
+.header-left { display: flex; align-items: center; gap: 16px; }
+.logo { display: flex; align-items: center; gap: 4px; font-size: 20px; font-weight: 700; color: #0f0f0f; text-decoration: none; }
+.logo-icon { background: #ff0000; color: #fff; border-radius: 4px; padding: 2px 6px; font-size: 14px; font-weight: 900; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.btn {
+  padding: 8px 16px; border-radius: 20px; border: 1px solid #ccc;
+  background: #fff; cursor: pointer; font-size: 14px; font-weight: 500;
+  transition: background 0.2s; white-space: nowrap;
+}
+.btn:hover { background: #f0f0f0; }
+.btn-primary { background: #065fd4; color: #fff; border-color: #065fd4; }
+.btn-primary:hover { background: #0550b3; }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.user-area { display: flex; align-items: center; gap: 8px; }
+.avatar {
+  width: 32px; height: 32px; border-radius: 50%; background: #065fd4; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px;
+}
+
+.content { padding: 16px 24px; max-width: 1400px; margin: 0 auto; }
+.upload-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 8px; }
+.upload-bar h3 { font-size: 18px; font-weight: 500; }
+
+.video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+.video-card { background: #fff; border-radius: 12px; overflow: hidden; cursor: pointer; transition: transform 0.15s; position: relative; }
+.video-card:hover { transform: scale(1.01); }
+.thumbnail {
+  width: 100%; aspect-ratio: 16/9; background: #000; display: flex;
+  align-items: center; justify-content: center; color: #fff; position: relative; overflow: hidden;
+}
+.thumbnail video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.play-overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.2); font-size: 48px; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.video-card:hover .play-overlay { opacity: 1; }
+.video-info { padding: 10px 8px 14px; display: flex; gap: 10px; }
+.channel-avatar {
+  width: 36px; height: 36px; border-radius: 50%; background: #ddd; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: #555;
+}
+.video-text { flex: 1; min-width: 0; }
+.video-title {
+  font-size: 14px; font-weight: 500; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; margin-bottom: 4px; word-break: break-word;
+}
+.video-meta { font-size: 12px; color: #606060; }
+.delete-btn {
+  position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); color: #fff;
+  border: none; border-radius: 50%; width: 30px; height: 30px; cursor: pointer;
+  font-size: 14px; display: none; z-index: 5;
+}
+.video-card:hover .delete-btn { display: flex; align-items: center; justify-content: center; }
+
+.player-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+  z-index: 300; align-items: center; justify-content: center; padding: 16px;
+}
+.player-overlay.show { display: flex; }
+.player-container {
+  background: #000; border-radius: 12px; width: 100%; max-width: 900px;
+  overflow: hidden; position: relative;
+}
+.player-container video { width: 100%; max-height: 80vh; display: block; background: #000; }
+.player-close {
+  position: absolute; top: 10px; right: 14px; background: rgba(0,0,0,0.6); color: #fff;
+  border: none; font-size: 22px; cursor: pointer; border-radius: 50%; width: 36px; height: 36px;
+  display: flex; align-items: center; justify-content: center; z-index: 10;
+}
+.player-info { background: #fff; padding: 14px 18px; }
+.player-info h3 { font-size: 16px; font-weight: 500; margin-bottom: 4px; word-break: break-word; }
+.player-info p { font-size: 13px; color: #606060; }
+
+.modal-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200;
+  align-items: center; justify-content: center; padding: 16px;
+}
+.modal-overlay.show { display: flex; }
+.modal {
+  background: #fff; border-radius: 12px; padding: 28px 24px; width: 100%; max-width: 400px;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.2); position: relative; max-height: 90vh; overflow-y: auto;
+}
+.modal h2 { font-size: 22px; margin-bottom: 20px; font-weight: 500; }
+.modal-close {
+  position: absolute; top: 12px; right: 16px; font-size: 24px;
+  background: none; border: none; cursor: pointer; color: #666;
+}
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: #333; }
+.form-group input {
+  width: 100%; padding: 10px 12px; border: 1px solid #ccc; border-radius: 8px;
+  font-size: 14px; outline: none;
+}
+.form-group input:focus { border-color: #065fd4; }
+.form-group input[type="file"] { padding: 8px; font-size: 13px; background: #fafafa; }
+.modal .btn { width: 100%; padding: 12px; font-size: 15px; margin-top: 4px; }
+.modal-switch { text-align: center; margin-top: 16px; font-size: 13px; color: #606060; }
+.modal-switch a { color: #065fd4; cursor: pointer; font-weight: 500; text-decoration: none; }
+.error-msg { color: #d93025; font-size: 12px; margin-top: 6px; min-height: 16px; }
+.empty-hint { text-align: center; padding: 60px 20px; color: #606060; font-size: 14px; }
+
+@media (max-width: 600px) {
+  .content { padding: 12px; }
+  .video-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-left">
+    <a href="#" class="logo"><span class="logo-icon">▶</span> YouTube</a>
+  </div>
+  <div class="header-right" id="headerRight"></div>
+</header>
+
+<main class="content">
+  <div class="upload-bar">
+    <h3>全部视频</h3>
+    <button class="btn btn-primary" id="showUploadBtn">＋ 发布视频</button>
+  </div>
+  <div class="video-grid" id="videoGrid"></div>
+</main>
+
+<!-- 播放弹窗 -->
+<div class="player-overlay" id="playerOverlay">
+  <div class="player-container">
+    <button class="player-close" id="playerClose">✕</button>
+    <video id="playerVideo" controls autoplay playsinline></video>
+    <div class="player-info">
+      <h3 id="playerTitle"></h3>
+      <p id="playerMeta"></p>
+    </div>
+  </div>
+</div>
+
+<!-- 登录/注册弹窗 -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <button class="modal-close" id="modalClose">✕</button>
+    <div id="loginForm">
+      <h2>登录</h2>
+      <div class="form-group"><label>用户名</label><input id="loginUser" autocomplete="off"></div>
+      <div class="form-group"><label>密码</label><input type="password" id="loginPass"></div>
+      <div class="error-msg" id="loginError"></div>
+      <button class="btn btn-primary" id="doLoginBtn">登录</button>
+      <div class="modal-switch">还没有账号？<a id="switchToRegister">立即注册</a></div>
+    </div>
+    <div id="registerForm" style="display:none;">
+      <h2>注册</h2>
+      <div class="form-group"><label>用户名</label><input id="regUser" autocomplete="off"></div>
+      <div class="form-group"><label>密码</label><input type="password" id="regPass" placeholder="至少4位"></div>
+      <div class="form-group"><label>确认密码</label><input type="password" id="regPass2"></div>
+      <div class="error-msg" id="regError"></div>
+      <button class="btn btn-primary" id="doRegisterBtn">注册</button>
+      <div class="modal-switch">已有账号？<a id="switchToLogin">去登录</a></div>
+    </div>
+  </div>
+</div>
+
+<!-- 上传弹窗 -->
+<div class="modal-overlay" id="uploadOverlay">
+  <div class="modal">
+    <button class="modal-close" id="uploadClose">✕</button>
+    <h2>发布视频</h2>
+    <div class="form-group"><label>视频标题 *</label><input id="uploadTitle" autocomplete="off"></div>
+    <div class="form-group"><label>选择视频文件 *</label><input type="file" id="uploadFile" accept="video/*"></div>
+    <div class="form-group"><label>频道名称（可选）</label><input id="uploadChannel"></div>
+    <div class="error-msg" id="uploadError"></div>
+    <button class="btn btn-primary" id="doUploadBtn">发布</button>
+    <div class="modal-switch" style="font-size:12px;margin-top:12px;">视频将保存到服务器，所有设备登录后都能看到。</div>
+  </div>
+</div>
+
+<script>
+const API = '';  // 同源部署时留空
+let token = localStorage.getItem('yt_token') || '';
+let currentUser = localStorage.getItem('yt_user') || '';
+let allVideos = [];
+
+// ---------- 工具 ----------
+async function api(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  if (options.body && !(options.body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await fetch(API + path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || '请求失败');
+  return data;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+}
+
+// ---------- 顶部用户区 ----------
+function renderHeader() {
+  const el = document.getElementById('headerRight');
+  if (token && currentUser) {
+    el.innerHTML = `
+      <div class="user-area">
+        <div class="avatar">${escapeHtml(currentUser.charAt(0).toUpperCase())}</div>
+        <span style="font-size:14px;font-weight:500;">${escapeHtml(currentUser)}</span>
+        <button class="btn" id="logoutBtn">退出</button>
+      </div>`;
+    document.getElementById('logoutBtn').onclick = () => {
+      token = ''; currentUser = '';
+      localStorage.removeItem('yt_token');
+      localStorage.removeItem('yt_user');
+      renderHeader();
+      loadVideos();
+    };
+  } else {
+    el.innerHTML = `
+      <button class="btn" id="showLoginBtn">登录</button>
+      <button class="btn btn-primary" id="showRegisterBtn">注册</button>`;
+    document.getElementById('showLoginBtn').onclick = () => openAuth('login');
+    document.getElementById('showRegisterBtn').onclick = () => openAuth('register');
+  }
+}
+
+// ---------- 认证弹窗 ----------
+const modalOverlay = document.getElementById('modalOverlay');
+function openAuth(type) {
+  modalOverlay.classList.add('show');
+  document.getElementById('loginForm').style.display = type === 'login' ? 'block' : 'none';
+  document.getElementById('registerForm').style.display = type === 'register' ? 'block' : 'none';
+}
+document.getElementById('modalClose').onclick = () => modalOverlay.classList.remove('show');
+modalOverlay.addEventListener('click', e => { if (e.target === modalOverlay) modalOverlay.classList.remove('show'); });
+document.getElementById('switchToRegister').onclick = () => openAuth('register');
+document.getElementById('switchToLogin').onclick = () => openAuth('login');
+
+document.getElementById('doLoginBtn').onclick = async () => {
+  const username = document.getElementById('loginUser').value.trim();
+  const password = document.getElementById('loginPass').value;
+  const err = document.getElementById('loginError');
+  err.textContent = '';
+  try {
+    const data = await api('/api/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+    token = data.token; currentUser = data.username;
+    localStorage.setItem('yt_token', token);
+    localStorage.setItem('yt_user', currentUser);
+    modalOverlay.classList.remove('show');
+    renderHeader();
+    loadVideos();
+  } catch (e) { err.textContent = e.message; }
+};
+
+document.getElementById('doRegisterBtn').onclick = async () => {
+  const username = document.getElementById('regUser').value.trim();
+  const password = document.getElementById('regPass').value;
+  const password2 = document.getElementById('regPass2').value;
+  const err = document.getElementById('regError');
+  err.textContent = '';
+  if (password !== password2) { err.textContent = '两次密码不一致'; return; }
+  try {
+    const data = await api('/api/register', { method: 'POST', body: JSON.stringify({ username, password }) });
+    token = data.token; currentUser = data.username;
+    localStorage.setItem('yt_token', token);
+    localStorage.setItem('yt_user', currentUser);
+    modalOverlay.classList.remove('show');
+    renderHeader();
+    loadVideos();
+  } catch (e) { err.textContent = e.message; }
+};
+
+// ---------- 加载视频列表 ----------
+async function loadVideos() {
+  try {
+    allVideos = await api('/api/videos');
+    renderVideos();
+  } catch (e) {
+    document.getElementById('videoGrid').innerHTML = `<div class="empty-hint">加载失败：${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function renderVideos() {
+  const grid = document.getElementById('videoGrid');
+  if (!allVideos.length) {
+    grid.innerHTML = '<div class="empty-hint">还没有视频，点击「发布视频」上传第一个吧</div>';
+    return;
+  }
+  grid.innerHTML = allVideos.map(v => `
+    <div class="video-card" data-id="${v.id}">
+      <div class="thumbnail">
+        <video src="${v.url}" preload="metadata" muted playsinline></video>
+        <div class="play-overlay">▶</div>
+      </div>
+      ${currentUser && v.uploader === currentUser ? `<button class="delete-btn" data-delete="${v.id}">🗑️</button>` : ''}
+      <div class="video-info">
+        <div class="channel-avatar">${escapeHtml(v.channel.charAt(0))}</div>
+        <div class="video-text">
+          <div class="video-title">${escapeHtml(v.title)}</div>
+          <div class="video-meta">${escapeHtml(v.channel)} · ${new Date(v.createdAt).toLocaleDateString()}</div>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  grid.querySelectorAll('.video-card').forEach(card => {
+    card.addEventListener('click', e => {
+      if (e.target.closest('.delete-btn')) return;
+      const v = allVideos.find(x => String(x.id) === card.dataset.id);
+      if (v) playVideo(v);
+    });
+  });
+  grid.querySelectorAll('.delete-btn').forEach(btn => {
+    btn.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (!confirm('确定删除这个视频？')) return;
+      try {
+        await api('/api/videos/' + btn.dataset.delete, { method: 'DELETE' });
+        loadVideos();
+      } catch (e) { alert(e.message); }
+    });
+  });
+}
+
+// ---------- 播放 ----------
+const playerOverlay = document.getElementById('playerOverlay');
+const playerVideo = document.getElementById('playerVideo');
+function playVideo(v) {
+  playerVideo.src = v.url;
+  document.getElementById('playerTitle').textContent = v.title;
+  document.getElementById('playerMeta').textContent = `${v.channel} · ${new Date(v.createdAt).toLocaleString()}`;
+  playerOverlay.classList.add('show');
+  playerVideo.play().catch(() => {});
+}
+function closePlayer() {
+  playerOverlay.classList.remove('show');
+  playerVideo.pause();
+  playerVideo.removeAttribute('src');
+  playerVideo.load();
+}
+document.getElementById('playerClose').onclick = closePlayer;
+playerOverlay.addEventListener('click', e => { if (e.target === playerOverlay) closePlayer(); });
+
+// ---------- 上传 ----------
+const uploadOverlay = document.getElementById('uploadOverlay');
+document.getElementById('showUploadBtn').onclick = () => {
+  if (!token) { alert('请先登录再发布视频'); openAuth('login'); return; }
+  document.getElementById('uploadChannel').value = currentUser;
+  uploadOverlay.classList.add('show');
+};
+document.getElementById('uploadClose').onclick = () => uploadOverlay.classList.remove('show');
+uploadOverlay.addEventListener('click', e => { if (e.target === uploadOverlay) uploadOverlay.classList.remove('show'); });
+
+document.getElementById('doUploadBtn').onclick = async () => {
+  const title = document.getElementById('uploadTitle').value.trim();
+  const file = document.getElementById('uploadFile').files[0];
+  const channel = document.getElementById('uploadChannel').value.trim();
+  const err = document.getElementById('uploadError');
+  err.textContent = '';
+  if (!title) { err.textContent = '请输入标题'; return; }
+  if (!file) { err.textContent = '请选择视频文件'; return; }
+
+  const form = new FormData();
+  form.append('title', title);
+  form.append('channel', channel);
+  form.append('video', file);
+
+  const btn = document.getElementById('doUploadBtn');
+  btn.disabled = true;
+  btn.textContent = '上传中...';
+  try {
+    await api('/api/videos', { method: 'POST', body: form });
+    uploadOverlay.classList.remove('show');
+    document.getElementById('uploadTitle').value = '';
+    document.getElementById('uploadFile').value = '';
+    loadVideos();
+  } catch (e) {
+    err.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '发布';
+  }
+};
+
+// ---------- 初始化 ----------
+renderHeader();
+loadVideos();
+</script>
+</body>
+</html>
