@@ -1,6 +1,0 @@
-youtube-app/
-├── server.js          # 后端服务
-├── package.json
-├── uploads/           # 视频文件存放目录（自动创建）
-└── public/
-    └── index.html     # 前端页面
