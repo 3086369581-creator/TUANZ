@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>YouTube 克隆版 (带账号持久化)</title>
+<style>
+  :root {
+    --bg-color: #ffffff;
+    --text-color: #0f0f0f;
+    --text-secondary: #606060;
+    --hover-bg: #f2f2f2;
+    --border-color: #e5e5e5;
+    --red-color: #ff0000;
+    --bottom-nav-height: 56px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Roboto', Arial, sans-serif; }
+  body { background-color: var(--bg-color); color: var(--text-color); overflow-x: hidden; padding-bottom: var(--bottom-nav-height); }
+
+  /* ===== 顶部导航栏 ===== */
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; position: sticky; top: 0; background: var(--bg-color); z-index: 100; }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .header-left .logo { width: 30px; height: 30px; background: #ff0000; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 14px; }
+  .header-left .logo::after { content: '▶'; font-size: 12px; margin-left: 2px; }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .icon-btn { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-color); padding: 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .icon-btn:hover { background: var(--hover-bg); }
+  .search-bar { flex: 1; margin: 0 16px; display: flex; align-items: center; gap: 8px; }
+  .search-input { flex: 1; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 20px; outline: none; font-size: 14px; background: var(--bg-color); color: var(--text-color); }
+  .search-input:focus { border-color: #065fd4; }
+  .search-btn { background: var(--hover-bg); border: none; border-radius: 20px; padding: 8px 12px; cursor: pointer; color: var(--text-color); }
+
+  /* ===== 顶部二级导航 ===== */
+  .tabs { display: flex; gap: 12px; padding: 8px 16px; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--border-color); scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { padding: 6px 12px; border-radius: 8px; background: var(--hover-bg); font-size: 14px; cursor: pointer; border: none; color: var(--text-color); font-weight: 500; }
+  .tab.active { background: var(--text-color); color: var(--bg-color); }
+
+  /* ===== 弹窗 ===== */
+  .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; }
+  .modal-overlay.show { display: flex; }
+  .modal-box { background: var(--bg-color); width: 90%; max-width: 400px; border-radius: 12px; padding: 16px; max-height: 80vh; overflow-y: auto; }
+  .profile-header { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+  .profile-avatar { width: 48px; height: 48px; border-radius: 50%; background: #ccc; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+  .profile-info h3 { font-size: 16px; margin-bottom: 4px; }
+  .profile-info .handle { color: var(--text-secondary); font-size: 14px; }
+  .profile-link { color: #065fd4; font-size: 14px; text-decoration: none; display: block; margin-top: 4px; cursor: pointer; }
+  .menu-item { display: flex; align-items: center; gap: 16px; padding: 12px 8px; cursor: pointer; border-radius: 8px; font-size: 15px; }
+  .menu-item:hover { background: var(--hover-bg); }
+  .menu-item .icon { width: 24px; text-align: center; font-size: 18px; }
+  .menu-divider { height: 1px; background: var(--border-color); margin: 8px 0; }
+  .menu-item .arrow { margin-left: auto; color: var(--text-secondary); }
+  
+  /* 登录注册表单 */
+  .auth-form { display: none; flex-direction: column; gap: 12px; }
+  .auth-form.show { display: flex; }
+  .auth-form input { padding: 12px; border: 1px solid var(--border-color); border-radius: 8px; outline: none; font-size: 14px; background: var(--bg-color); color: var(--text-color); }
+  .auth-form button { padding: 12px; background: #065fd4; color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; font-weight: 600; }
+  .auth-form .switch-btn { background: none; color: #065fd4; border: none; font-size: 14px; cursor: pointer; padding: 8px; }
+
+  /* ===== 主内容区 ===== */
+  .main-content { padding: 16px; }
+  .video-grid { display: flex; flex-direction: column; gap: 16px; }
+  .video-card { display: flex; flex-direction: column; gap: 8px; }
+  .thumbnail { width: 100%; aspect-ratio: 16/9; background: #ddd; border-radius: 8px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #666; font-size: 14px; }
+  .thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+  .duration { position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.8); color: white; padding: 2px 4px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+  .video-info { display: flex; gap: 12px; }
+  .channel-avatar { width: 36px; height: 36px; border-radius: 50%; background: #ccc; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #666; }
+  .video-text h4 { font-size: 15px; font-weight: 500; line-height: 1.4; margin-bottom: 4px; }
+  .video-text p { font-size: 13px; color: var(--text-secondary); }
+
+  /* ===== 底部导航栏 ===== */
+  .bottom-nav { position: fixed; bottom: 0; left: 0; width: 100%; height: var(--bottom-nav-height); background: var(--bg-color); border-top: 1px solid var(--border-color); display: flex; justify-content: space-around; align-items: center; z-index: 100; }
+  .nav-item { display: flex; flex-direction: column; align-items: center; font-size: 10px; color: var(--text-secondary); cursor: pointer; gap: 4px; flex: 1; height: 100%; justify-content: center; }
+  .nav-item.active { color: var(--text-color); }
+  .nav-item .nav-icon { font-size: 22px; }
+  
+  /* 中间红色加号按钮 */
+  .nav-item.create-btn { position: relative; flex: 0 0 60px; }
+  .create-circle { width: 40px; height: 40px; background: var(--red-color); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 24px; font-weight: 300; margin-bottom: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+
+  /* 视频上传/录制界面 */
+  .create-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 2000; color: white; flex-direction: column; }
+  .create-modal.show { display: flex; }
+  .create-header { display: flex; justify-content: space-between; padding: 16px; font-size: 20px; }
+  .create-header .close { cursor: pointer; font-size: 28px; }
+  .create-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+  .create-music { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); font-size: 24px; cursor: pointer; }
+  .create-switch { position: absolute; top: 16px; right: 16px; background: #333; padding: 4px 8px; border-radius: 4px; font-size: 14px; cursor: pointer; }
+  .create-switch span { cursor: pointer; }
+  .create-switch .active { color: var(--red-color); font-weight: bold; }
+  .create-video-box { width: 200px; height: 300px; background: #333; border-radius: 12px; display: flex; align-items: center; justify-content: center; position: relative; }
+  .create-video-box::after { content: '▶'; font-size: 40px; color: rgba(255,255,255,0.5); }
+  .create-actions { position: absolute; bottom: 40px; left: 0; width: 100%; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; }
+  .create-actions .text-btn { font-size: 16px; font-weight: bold; cursor: pointer; }
+  .create-actions .text-btn.active { color: var(--red-color); }
+  
+  /* 添加按钮 */
+  .add-actions { position: absolute; bottom: 100px; left: 0; width: 100%; display: flex; justify-content: center; gap: 24px; }
+  .add-btn { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
+  .add-btn-icon { width: 48px; height: 48px; background: rgba(255,255,255,0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+
+  /* 我的/头像 */
+  .my-avatar { width: 24px; height: 24px; border-radius: 50%; background: #ccc; display: flex; align-items: center; justify-content: center; font-size: 12px; border: 1px solid var(--border-color); }
+  .my-avatar.logged-in { background: #ff0000; color: white; font-weight: bold; }
+
+  /* 提示 */
+  .toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); color: white; padding: 10px 20px; border-radius: 20px; font-size: 14px; z-index: 3000; display: none; }
+  .toast.show { display: block; animation: fadeInOut 2s; }
+  @keyframes fadeInOut { 0% { opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+
+  <!-- 顶部导航 -->
+  <header class="header">
+    <div class="header-left">
+      <button class="icon-btn" onclick="showToast('菜单')">☰</button>
+      <div class="logo"></div>
+      <span style="font-weight: bold; font-size: 18px; letter-spacing: -0.5px;">YouTube</span>
+    </div>
+    <div class="search-bar">
+      <input type="text" class="search-input" placeholder="搜索">
+      <button class="search-btn" onclick="showToast('搜索')">🔍</button>
+    </div>
+    <div class="header-right">
+      <button class="icon-btn" onclick="showToast('通知')">🔔</button>
+      <button class="icon-btn" onclick="openAccountModal()">
+        <div class="my-avatar" id="headerAvatar">👤</div>
+      </button>
+    </div>
+  </header>
+
+  <!-- 二级导航 Tabs -->
+  <div class="tabs">
+    <button class="tab active">首页</button>
+    <button class="tab" onclick="showToast('Shorts')">Shorts</button>
+    <button class="tab" onclick="showToast('订阅内容')">订阅</button>
+    <button class="tab" onclick="showToast('直播')">直播</button>
+    <button class="tab" onclick="showToast('游戏')">游戏</button>
+  </div>
+
+  <!-- 主内容区 -->
+  <div class="main-content">
+    <div class="video-grid">
+      <div class="video-card">
+        <div class="thumbnail">
+          <img src="https://picsum.photos/400/225?random=1" alt="视频缩略图" loading="lazy">
+          <span class="duration">12:34</span>
+        </div>
+        <div class="video-info">
+          <div class="channel-avatar">频道</div>
+          <div class="video-text">
+            <h4>这是一个非常有趣的视频标题，涵盖了各种内容</h4>
+            <p>频道名称 · 12万次观看 · 1天前</p>
+          </div>
+        </div>
+      </div>
+      <div class="video-card">
+        <div class="thumbnail">
+          <img src="https://picsum.photos/400/225?random=2" alt="视频缩略图" loading="lazy">
+          <span class="duration">08:15</span>
+        </div>
+        <div class="video-info">
+          <div class="channel-avatar">频道</div>
+          <div class="video-text">
+            <h4>学习编程的 10 个最佳技巧，新手必看</h4>
+            <p>技术频道 · 8千次观看 · 3天前</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部导航栏 -->
+  <nav class="bottom-nav">
+    <div class="nav-item active" onclick="showToast('首页')">
+      <span class="nav-icon">🏠</span>
+      <span>首页</span>
+    </div>
+    <div class="nav-item" onclick="showToast('Shorts')">
+      <span class="nav-icon">⚡</span>
+      <span>Shorts</span>
+    </div>
+    <div class="nav-item create-btn" onclick="openCreateModal()">
+      <div class="create-circle">+</div>
+    </div>
+    <div class="nav-item" onclick="showToast('订阅内容')">
+      <span class="nav-icon">📺</span>
+      <span>订阅</span>
+    </div>
+    <div class="nav-item" onclick="openAccountModal()">
+      <div class="my-avatar" id="bottomAvatar">👤</div>
+      <span>我的</span>
+    </div>
+  </nav>
+
+  <!-- 账户菜单弹窗 -->
+  <div class="modal-overlay" id="accountModal">
+    <div class="modal-box">
+      <!-- 未登录状态 -->
+      <div id="loggedOutView">
+        <div class="profile-header">
+          <div class="profile-avatar" style="background: #ddd; font-size: 24px;">👤</div>
+          <div class="profile-info">
+            <h3>白胶兽 史迪奇</h3>
+            <p class="handle">@白胶兽史迪奇·i5z</p>
+            <a class="profile-link" onclick="switchToLogin()">查看你的频道</a>
+          </div>
+        </div>
+        <div class="menu-item" onclick="showToast('Google 账号')">
+          <span class="icon">G</span> Google 账号 <span class="arrow">›</span>
+        </div>
+        <div class="menu-item" onclick="switchToLogin()">
+          <span class="icon">↪</span> 切换账号 <span class="arrow">›</span>
+        </div>
+        <div class="menu-item" onclick="switchToLogin()">
+          <span class="icon">🚪</span> 退出账号
+        </div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" onclick="showToast('YouTube 工作室')">
+          <span class="icon">🎬</span> YouTube 工作室
+        </div>
+        <div class="menu-item" onclick="showToast('购买内容和会员')">
+          <span class="icon">💰</span> 购买内容和会员
+        </div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" onclick="showToast('个人数据管理')">
+          <span class="icon">📊</span> YouTube 个人数据管理
+        </div>
+        <div class="menu-item" onclick="showToast('外观：设备主题')">
+          <span class="icon">🌙</span> 外观：设备主题 <span class="arrow">›</span>
+        </div>
+        <div class="menu-item" onclick="showToast('显示语言')">
+          <span class="icon">文</span> 显示语言: 中文 (中国) <span class="arrow">›</span>
+        </div>
+        <div class="menu-item" onclick="showToast('受限模式')">
+          <span class="icon">🔞</span> 受限模式: 关闭 <span class="arrow">›</span>
+        </div>
+        <div class="menu-item" onclick="showToast('位置')">
+          <span class="icon">🌐</span> 位置: 台湾 <span class="arrow">›</span>
+        </div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" onclick="showToast('设置')">
+          <span class="icon">⚙️</span> 设置
+        </div>
+        <div class="menu-item" onclick="showToast('帮助')">
+          <span class="icon">❓</span> 帮助
+        </div>
+        <div class="menu-item" onclick="showToast('发送反馈')">
+          <span class="icon">💬</span> 发送反馈
+        </div>
+      </div>
+
+      <!-- 登录表单 -->
+      <div id="loginForm" class="auth-form">
+        <h2 style="text-align: center; margin-bottom: 8px;">登录 YouTube</h2>
+        <p style="text-align: center; font-size: 14px; color: var(--text-secondary); margin-bottom: 16px;">使用您的账号登录以继续</p>
+        <input type="email" id="loginEmail" placeholder="电子邮箱地址">
+        <input type="password" id="loginPassword" placeholder="密码">
+        <button onclick="handleLogin()">登录</button>
+        <button class="switch-btn" onclick="switchToRegister()">没有账号？注册</button>
+        <button class="switch-btn" onclick="switchToLoggedOut()" style="color: var(--text-secondary);">返回</button>
+      </div>
+
+      <!-- 注册表单 -->
+      <div id="registerForm" class="auth-form">
+        <h2 style="text-align: center; margin-bottom: 8px;">注册 YouTube</h2>
+        <p style="text-align: center; font-size: 14px; color: var(--text-secondary); margin-bottom: 16px;">创建一个新账号</p>
+        <input type="text" id="regName" placeholder="您的名字">
+        <input type="email" id="regEmail" placeholder="电子邮箱地址">
+        <input type="password" id="regPassword" placeholder="设置密码">
+        <button onclick="handleRegister()">注册</button>
+        <button class="switch-btn" onclick="switchToLogin()">已有账号？登录</button>
+        <button class="switch-btn" onclick="switchToLoggedOut()" style="color: var(--text-secondary);">返回</button>
+      </div>
+
+      <!-- 登录后状态 -->
+      <div id="loggedInView" style="display: none;">
+        <div class="profile-header">
+          <div class="profile-avatar" style="background: #ff0000; color: white;" id="loggedInAvatar">已</div>
+          <div class="profile-info">
+            <h3 id="loggedInName">已登录用户</h3>
+            <p class="handle" id="loggedInEmail">user@example.com</p>
+            <a class="profile-link" onclick="showToast('查看你的频道')">查看你的频道</a>
+          </div>
+        </div>
+        <div class="menu-item" onclick="showToast('Google 账号')">
+          <span class="icon">G</span> Google 账号 <span class="arrow">›</span>
+        </div>
+        <div class="menu-item" onclick="handleLogout()">
+          <span class="icon">🚪</span> 退出账号
+        </div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" onclick="showToast('YouTube 工作室')">
+          <span class="icon">🎬</span> YouTube 工作室
+        </div>
+        <div class="menu-item" onclick="showToast('购买内容和会员')">
+          <span class="icon">💰</span> 购买内容和会员
+        </div>
+        <div class="menu-item" onclick="showToast('个人数据管理')">
+          <span class="icon">📊</span> YouTube 个人数据管理
+        </div>
+        <div class="menu-item" onclick="showToast('设置')">
+          <span class="icon">⚙️</span> 设置
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 创建视频/短视频/直播弹窗 -->
+  <div class="create-modal" id="createModal">
+    <div class="create-header">
+      <span class="close" onclick="closeCreateModal()">✕</span>
+    </div>
+    <div class="create-music">🎵</div>
+    <div class="create-switch">
+      <span id="switch15" class="active" onclick="switchDuration(15)">15s</span> / 
+      <span id="switch100" onclick="switchDuration(100)">100s</span>
+    </div>
+    
+    <div class="create-body">
+      <div class="create-video-box" onclick="showToast('点击播放/录制')"></div>
+      <div class="add-actions">
+        <div class="add-btn" onclick="showToast('添加图片')">
+          <div class="add-btn-icon">🖼️</div>
+          <span>添加图片</span>
+        </div>
+        <div class="add-btn" onclick="showToast('添加文字')">
+          <div class="add-btn-icon">T</div>
+          <span>添加文字</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="create-actions">
+      <span class="text-btn" onclick="showToast('视频模式')">视频</span>
+      <span class="text-btn active" onclick="showToast('短视频模式')">短视频</span>
+      <span class="text-btn" onclick="showToast('直播模式')">直播</span>
+    </div>
+  </div>
+
+  <!-- 提示 Toast -->
+  <div class="toast" id="toast"></div>
+
+<script>
+  // ================= 核心状态管理 (LocalStorage 持久化) =================
+  
+  // 初始化状态 (从 localStorage 读取)
+  let isLoggedIn = localStorage.getItem('yt_isLoggedIn') === 'true';
+  let currentUser = JSON.parse(localStorage.getItem('yt_user')) || { name: '白胶兽 史迪奇', email: 'user@example.com' };
+  
+  // 全局模拟数据库 (存所有注册的用户)
+  let registeredUsers = JSON.parse(localStorage.getItem('yt_registeredUsers')) || [];
+
+  // 页面加载时更新 UI
+  document.addEventListener('DOMContentLoaded', () => {
+    updateAccountView();
+    updateAvatarUI();
+  });
+
+  // 显示 Toast 提示
+  function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => { toast.classList.remove('show'); }, 2000);
+  }
+
+  // 更新头像 UI (顶部和底部)
+  function updateAvatarUI() {
+    const headerAvatar = document.getElementById('headerAvatar');
+    const bottomAvatar = document.getElementById('bottomAvatar');
+    
+    if (isLoggedIn) {
+      const firstLetter = currentUser.name.charAt(0).toUpperCase();
+      headerAvatar.textContent = firstLetter;
+      headerAvatar.classList.add('logged-in');
+      bottomAvatar.textContent = firstLetter;
+      bottomAvatar.classList.add('logged-in');
+    } else {
+      headerAvatar.textContent = '👤';
+      headerAvatar.classList.remove('logged-in');
+      bottomAvatar.textContent = '👤';
+      bottomAvatar.classList.remove('logged-in');
+    }
+  }
+
+  // 打开账户弹窗
+  function openAccountModal() {
+    document.getElementById('accountModal').classList.add('show');
+    updateAccountView();
+  }
+
+  // 关闭账户弹窗
+  function closeAccountModal() {
+    document.getElementById('accountModal').classList.remove('show');
+  }
+
+  // 更新账户弹窗视图
+  function updateAccountView() {
+    const loggedOutView = document.getElementById('loggedOutView');
+    const loginForm = document.getElementById('loginForm');
+    const registerForm = document.getElementById('registerForm');
+    const loggedInView = document.getElementById('loggedInView');
+
+    // 隐藏所有
+    loggedOutView.style.display = 'none';
+    loginForm.classList.remove('show');
+    registerForm.classList.remove('show');
+    loggedInView.style.display = 'none';
+
+    if (isLoggedIn) {
+      loggedInView.style.display = 'block';
+      document.getElementById('loggedInName').textContent = currentUser.name;
+      document.getElementById('loggedInEmail').textContent = currentUser.email;
+      document.getElementById('loggedInAvatar').textContent = currentUser.name.charAt(0).toUpperCase();
+    } else {
+      loggedOutView.style.display = 'block';
+    }
+  }
+
+  // 切换到登录表单
+  function switchToLogin() {
+    document.getElementById('loggedOutView').style.display = 'none';
+    document.getElementById('loginForm').classList.add('show');
+  }
+
+  // 切换到注册表单
+  function switchToRegister() {
+    document.getElementById('loginForm').classList.remove('show');
+    document.getElementById('registerForm').classList.add('show');
+  }
+
+  // 切换到未登录状态
+  function switchToLoggedOut() {
+    document.getElementById('loginForm').classList.remove('show');
+    document.getElementById('registerForm').classList.remove('show');
+    document.getElementById('loggedOutView').style.display = 'block';
+  }
+
+  // 处理登录 (从本地模拟数据库中匹配)
+  function handleLogin() {
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value.trim();
+    
+    if (!email || !password) {
+      showToast('请输入邮箱和密码');
+      return;
+    }
+
+    // 查找用户
+    const user = registeredUsers.find(u => u.email === email && u.password === password);
+    
+    if (user) {
+      // 登录成功
+      isLoggedIn = true;
+      currentUser = { name: user.name, email: user.email };
+      
+      // 持久化保存
+      localStorage.setItem('yt_isLoggedIn', 'true');
+      localStorage.setItem('yt_user', JSON.stringify(currentUser));
+      
+      updateAccountView();
+      updateAvatarUI();
+      showToast('登录成功，欢迎回来！');
+      
+      // 清空输入
+      document.getElementById('loginEmail').value = '';
+      document.getElementById('loginPassword').value = '';
+    } else {
+      showToast('账号或密码错误，请先注册');
+    }
+  }
+
+  // 处理注册 (保存到本地模拟数据库)
+  function handleRegister() {
+    const name = document.getElementById('regName').value.trim();
+    const email = document.getElementById('regEmail').value.trim();
+    const password = document.getElementById('regPassword').value.trim();
+    
+    if (!name || !email || !password) {
+      showToast('请填写完整信息');
+      return;
+    }
+
+    // 检查邮箱是否已注册
+    if (registeredUsers.some(u => u.email === email)) {
+      showToast('该邮箱已被注册，请直接登录');
+      return;
+    }
+
+    // 保存新用户
+    const newUser = { name, email, password };
+    registeredUsers.push(newUser);
+    localStorage.setItem('yt_registeredUsers', JSON.stringify(registeredUsers));
+
+    // 自动登录
+    isLoggedIn = true;
+    currentUser = { name: name, email: email };
+    localStorage.setItem('yt_isLoggedIn', 'true');
+    localStorage.setItem('yt_user', JSON.stringify(currentUser));
+
+    updateAccountView();
+    updateAvatarUI();
+    showToast('注册成功，已自动登录！');
+    
+    // 清空输入
+    document.getElementById('regName').value = '';
+    document.getElementById('regEmail').value = '';
+    document.getElementById('regPassword').value = '';
+  }
+
+  // 处理退出
+  function handleLogout() {
+    isLoggedIn = false;
+    currentUser = { name: '白胶兽 史迪奇', email: 'user@example.com' };
+    
+    // 清除登录状态
+    localStorage.setItem('yt_isLoggedIn', 'false');
+    localStorage.removeItem('yt_user');
+    
+    updateAccountView();
+    updateAvatarUI();
+    showToast('已退出账号');
+  }
+
+  // 打开创建弹窗
+  function openCreateModal() {
+    document.getElementById('createModal').classList.add('show');
+  }
+
+  // 关闭创建弹窗
+  function closeCreateModal() {
+    document.getElementById('createModal').classList.remove('show');
+  }
+
+  // 切换时长 15/100
+  function switchDuration(val) {
+    document.getElementById('switch15').classList.toggle('active', val === 15);
+    document.getElementById('switch100').classList.toggle('active', val === 100);
+    showToast('已切换到 ' + val + ' 秒');
+  }
+
+  // 点击弹窗外部关闭
+  document.getElementById('accountModal').addEventListener('click', function(e) {
+    if (e.target === this) {
+      closeAccountModal();
+    }
+  });
+</script>
+</body>
+</html>
